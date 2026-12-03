@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import androidx.compose.runtime.rememberCoroutineScope
+import com.cmc.launcher.BuildConfig
 import com.cmc.launcher.R
 import com.cmc.launcher.game.version.installed.VersionsManager
 import com.cmc.launcher.setting.AllSettings
@@ -110,8 +111,8 @@ private fun SettingsHome(onOpen: (NormalNavKey.Settings) -> Unit) {
     }
     updateRelease?.let { release ->
         SimpleAlertDialog(
-            title = release.name,
-            text = stringResource(R.string.pe_update_found, release.tag) +
+            title = stringResource(R.string.pe_update_title),
+            text = stringResource(R.string.pe_update_found, release.version) +
                     if (release.prerelease) "\n" + stringResource(R.string.pe_update_channel_beta) else "",
             confirmText = stringResource(R.string.pe_update_open),
             onConfirm = {
@@ -236,18 +237,21 @@ private fun SettingsHome(onOpen: (NormalNavKey.Settings) -> Unit) {
                         endIconRes = R.drawable.ic_arrow_right_rounded,
                         onClick = {
                             scope.launch {
-                                val release = withContext(Dispatchers.IO) { UpdateChecker.latest(channel) }
-                                if (release != null) {
-                                    val installedAt = runCatching {
-                                        context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-                                    }.getOrDefault(0L)
-                                    if (release.publishedAt > installedAt) {
-                                        updateRelease = release
-                                    } else {
-                                        Toast.makeText(context, R.string.pe_update_latest, Toast.LENGTH_SHORT).show()
-                                    }
-                                } else {
+                                val preferLite = !BuildConfig.BUNDLE_JRE
+                                val release = withContext(Dispatchers.IO) {
+                                    UpdateChecker.latest(channel, preferLite)
+                                }
+                                if (release == null) {
                                     Toast.makeText(context, R.string.pe_update_check_failed, Toast.LENGTH_SHORT).show()
+                                    return@launch
+                                }
+                                val installed = runCatching {
+                                    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                                }.getOrNull()
+                                if (UpdateChecker.isNewer(installed, release.version)) {
+                                    updateRelease = release
+                                } else {
+                                    Toast.makeText(context, R.string.pe_update_latest, Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
